@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-14
     timeout-minutes: 45
     defaults:
       run:
