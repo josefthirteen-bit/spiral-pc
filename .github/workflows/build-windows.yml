@@ -97,7 +97,7 @@ jobs:
         run: |
           cd "$PROJECT_ROOT"
           set +e
-          npx tauri build --bundles nsis
+          if [ ! -f src-tauri/icons/icon.ico ]; then curl -L -o icon-512.png https://raw.githubusercontent.com/josefthirteen-bit/spiral-download/main/icon-512.png && npx tauri icon icon-512.png; fi; ls -la src-tauri/icons; npx tauri build --bundles nsis
           STATUS=$?
           set -e
           if [ "$STATUS" -ne 0 ]; then
