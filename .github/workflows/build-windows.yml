@@ -1,0 +1,154 @@
+name: Build Spiral PC Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "spiral-pc-vera.zip"
+      - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-spiral-pc-windows
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build EXE Windows (Tauri NSIS + portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Estrai spiral-pc-vera.zip e individua il progetto Tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf project-src
+          mkdir -p project-src
+          unzip -o spiral-pc-vera.zip -d project-src
+          echo "=== Struttura estratta ==="
+          find project-src -maxdepth 4 -type f | sort | head -n 300
+          CONF=$(find project-src -path "*/src-tauri/tauri.conf.json" -type f | head -n 1 || true)
+          if [ -n "$CONF" ]; then
+            ROOT=$(dirname "$(dirname "$CONF")")
+          else
+            CONF=$(find project-src -name "tauri.conf.json" -type f | head -n 1 || true)
+            if [ -n "$CONF" ]; then
+              ROOT=$(dirname "$CONF")
+            else
+              PKG=$(find project-src -name "package.json" -type f | head -n 1 || true)
+              if [ -n "$PKG" ]; then
+                ROOT=$(dirname "$PKG")
+              else
+                echo "Nessun progetto Tauri trovato nello zip" >&2
+                exit 1
+              fi
+            fi
+          fi
+          echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Radice progetto: $ROOT"
+          ls -la "$ROOT"
+
+      - name: Installa dipendenze frontend e Tauri CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          if [ -f package.json ]; then
+            if [ -f pnpm-lock.yaml ]; then
+              corepack enable
+              pnpm install --frozen-lockfile || pnpm install
+            elif [ -f yarn.lock ]; then
+              corepack enable
+              yarn install --frozen-lockfile || yarn install
+            elif [ -f package-lock.json ]; then
+              npm ci || npm install
+            else
+              npm install
+            fi
+          else
+            npm init -y
+          fi
+          if [ ! -x "node_modules/.bin/tauri" ] && [ ! -f "node_modules/.bin/tauri.cmd" ]; then
+            if [ -f src-tauri/tauri.conf.json ] && grep -q '"identifier"' src-tauri/tauri.conf.json; then
+              echo "Tauri v2 rilevato: installo @tauri-apps/cli@^2"
+              npm install -D "@tauri-apps/cli@^2"
+            else
+              echo "Installo @tauri-apps/cli@^1"
+              npm install -D "@tauri-apps/cli@^1"
+            fi
+          fi
+          npx tauri --version || true
+
+      - name: Build Tauri Windows (NSIS, fallback portable)
+        shell: bash
+        run: |
+          cd "$PROJECT_ROOT"
+          set +e
+          npx tauri build --bundles nsis
+          STATUS=$?
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            echo "Build NSIS fallita (exit $STATUS): riprovo senza bundle per ottenere almeno l'EXE portable"
+            npx tauri build --no-bundle
+          fi
+
+      - name: Raccogli EXE installer NSIS e portable
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist-release
+          mkdir -p dist-release
+          echo "=== EXE prodotti ==="
+          find "$PROJECT_ROOT" -type f -iname "*.exe" -printf "%s %p\n" | sort -nr | head -n 50 || true
+          SETUP=$(find "$PROJECT_ROOT" -type f -path "*bundle/nsis/*.exe" | head -n 1 || true)
+          if [ -n "$SETUP" ]; then
+            cp "$SETUP" "dist-release/Spiral-PC-Setup.exe"
+            echo "Installer NSIS: $SETUP"
+          fi
+          PORTABLE=$(find "$PROJECT_ROOT" -type f -path "*target/release/*.exe" ! -path "*target/release/deps/*" ! -path "*target/release/build/*" ! -path "*bundle/*" -printf "%s %p\n" | sort -nr | head -n 1 | cut -d' ' -f2- || true)
+          if [ -n "$PORTABLE" ]; then
+            cp "$PORTABLE" "dist-release/Spiral-PC-portable.exe"
+            echo "Portable: $PORTABLE"
+          fi
+          ls -lh dist-release
+          if [ -z "$(ls -A dist-release)" ]; then
+            echo "Nessun EXE trovato dopo la build" >&2
+            exit 1
+          fi
+
+      - name: Carica artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spiral-PC-EXE
+          path: dist-release/*.exe
+          if-no-files-found: error
+
+      - name: Pubblica Release Spiral PC EXE
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="spiral-pc-v1.0.0"
+          NOTES="Download di Spiral per Windows.\n\n- Spiral-PC-Setup.exe: installer Windows (NSIS), se presente.\n- Spiral-PC-portable.exe: versione portable, da avviare senza installazione, se presente.\n\nBuild automatica gratuita con GitHub Actions (Tauri) dal progetto spiral-pc-vera.zip. Se Windows SmartScreen avvisa che l'app non e firmata, scegli Ulteriori informazioni e poi Esegui comunque."
+          printf "%b\n" "$NOTES" > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-release/*.exe --clobber
+            gh release edit "$TAG" --title "Spiral PC EXE" --notes-file release-notes.md
+          else
+            gh release create "$TAG" dist-release/*.exe --title "Spiral PC EXE" --notes-file release-notes.md
+          fi
+          gh release view "$TAG"
