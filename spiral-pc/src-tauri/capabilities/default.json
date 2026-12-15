@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Permessi minimi Spiral PC: nessuna API nativa esposta al sito remoto",
+  "identifier": "default",
+  "permissions": [
+    "core:default"
+  ],
+  "windows": [
+    "main"
+  ]
+}

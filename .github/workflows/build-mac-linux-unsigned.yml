@@ -1,0 +1,81 @@
+# Spiral macOS DMG + Linux AppImage/deb/rpm UNSIGNED — gratis, manuale.
+# Avvio: GitHub repo spiral-pc > Actions > Spiral Mac+Linux unsigned > Run workflow.
+# DMG non notarizzato: su Mac tasto destro > Apri (Gatekeeper).
+name: Spiral Mac+Linux unsigned
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: spiral-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm install
+      - run: npx tauri icon src-tauri/icons/icon.png
+      - name: Build DMG universal unsigned
+        run: npx tauri build --target universal-apple-darwin --bundles dmg
+      - name: Raccogli DMG e SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/
+          cd dist && shasum -a 256 * | tee SHA256SUMS.txt && ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spiral-macos-unsigned
+          path: spiral-pc/dist/*
+          retention-days: 30
+          if-no-files-found: error
+  build-linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: spiral-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Dipendenze WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            spiral-pc/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('spiral-pc/src-tauri/Cargo.toml') }}
+      - run: npm install
+      - run: npx tauri icon src-tauri/icons/icon.png
+      - name: Build AppImage deb rpm
+        run: npx tauri build --bundles appimage,deb,rpm
+      - name: Raccogli artefatti e SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp src-tauri/target/release/bundle/appimage/*.AppImage dist/
+          cp src-tauri/target/release/bundle/deb/*.deb dist/
+          cp src-tauri/target/release/bundle/rpm/*.rpm dist/
+          cd dist && sha256sum * | tee SHA256SUMS.txt && ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spiral-linux-unsigned
+          path: spiral-pc/dist/*
+          retention-days: 30
+          if-no-files-found: error

@@ -1,0 +1,37 @@
+# Spiral macOS — DMG UNSIGNED (niente notarizzazione a pagamento), manuale.
+name: Spiral macOS unsigned
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: spiral-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm install
+      - run: npx tauri icon src-tauri/icons/icon.png
+      - name: Build DMG universal unsigned
+        run: npx tauri build --target universal-apple-darwin --bundles dmg
+      - name: Raccogli DMG e SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/
+          cd dist && shasum -a 256 * | tee SHA256SUMS.txt && ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spiral-macos-unsigned
+          path: spiral-pc/dist/*
+          retention-days: 30
+          if-no-files-found: error

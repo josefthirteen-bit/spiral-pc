@@ -1,0 +1,17 @@
+{
+  "description": "Spiral per PC Windows/Linux/macOS (Tauri 2) — © 2026 Spiralstartup",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "name": "spiral-pc",
+  "private": true,
+  "scripts": {
+    "build": "tauri build",
+    "build:windows": "tauri build --bundles nsis,msi",
+    "build:linux": "tauri build --bundles appimage,deb,rpm",
+    "build:macos": "tauri build --bundles dmg",
+    "icon": "tauri icon src-tauri/icons/icon.png",
+    "tauri": "tauri"
+  },
+  "version": "1.18.0"
+}

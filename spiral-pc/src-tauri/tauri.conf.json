@@ -1,0 +1,88 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": null
+    },
+    "windows": []
+  },
+  "build": {
+    "frontendDist": "../src"
+  },
+  "bundle": {
+    "active": true,
+    "category": "SocialNetworking",
+    "copyright": "© 2026 Spiralstartup · Tutti i diritti riservati",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "longDescription": "Spiral è il social viola neon per qualsiasi stile e musica: post, storie, SpiReel, Spiral TV, live, match, Random, chat, eventi e comunità. Richiede connessione internet: account e contenuti vivono sul server Spiral.",
+    "publisher": "Spiralstartup",
+    "shortDescription": "Spiral — Entra nel loop, vivi fuori dagli schemi",
+    "targets": [
+      "nsis",
+      "msi",
+      "appimage",
+      "deb",
+      "rpm",
+      "dmg",
+      "app"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Italian",
+          "English"
+        ]
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "libayatana-appindicator-gtk3"
+        ]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.13",
+      "dmg": {
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        }
+      }
+    }
+  },
+  "identifier": "dev.spiral.app",
+  "productName": "Spiral",
+  "version": "1.18.0",
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "spiral"
+        ]
+      }
+    }
+  }
+}

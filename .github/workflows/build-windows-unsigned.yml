@@ -1,0 +1,71 @@
+# Spiral Windows — GitHub Actions (installer UNSIGNED, avvio manuale)
+# Root del repo = contenuto della cartella pc/ (spiral-pc/ + .github/).
+# Produce NSIS .exe + MSI + exe portable, NON firmati: Windows SmartScreen
+# mostrerà "autore sconosciuto" (Ulteriori informazioni -> Esegui comunque)
+# e Smart App Control può bloccarli. Firma codice = certificato a pagamento,
+# non attivo. Nessuna credenziale in questo file.
+name: Spiral Windows unsigned
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: spiral-pc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Installa Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            spiral-pc/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('spiral-pc/src-tauri/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Installa CLI Tauri
+        run: npm install
+
+      - name: Genera icone Windows dall'icona 1024
+        run: npx tauri icon src-tauri/icons/icon.png
+
+      - name: Build installer NSIS + MSI (unsigned)
+        run: npx tauri build --bundles nsis,msi
+
+      - name: Raccogli artefatti e SHA-256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*.exe dist/
+          Copy-Item src-tauri/target/release/bundle/msi/*.msi dist/
+          Copy-Item src-tauri/target/release/spiral-pc.exe dist/Spiral-portable.exe
+          Get-ChildItem dist -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt
+          Get-ChildItem dist
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spiral-windows-unsigned
+          path: spiral-pc/dist/*
+          retention-days: 30
+          if-no-files-found: error
