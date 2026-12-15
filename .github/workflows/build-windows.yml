@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           rm -rf project-src
           mkdir -p project-src
-          unzip -o spiral-pc-vera.zip -d project-src
+          powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath 'spiral-pc-vera.zip' -DestinationPath 'project-src' -Force"
           echo "=== Struttura estratta ==="
           find project-src -maxdepth 4 -type f | sort | head -n 300
           CONF=$(find project-src -path "*/src-tauri/tauri.conf.json" -type f | head -n 1 || true)
