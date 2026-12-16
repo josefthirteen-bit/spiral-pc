@@ -75,7 +75,7 @@
   },
   "identifier": "dev.spiral.app",
   "productName": "Spiral",
-  "version": "1.18.0",
+  "version": "1.20.0",
   "plugins": {
     "deep-link": {
       "desktop": {

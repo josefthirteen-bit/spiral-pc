@@ -1,6 +1,6 @@
 # Spiral Mac DMG + Linux AppImage/deb — gratis via GitHub Actions
 
-Versione Spiral 1.0018 (semver Tauri/Cargo 1.18.0). Stesso server/account Android/iOS.
+Versione Spiral 1.0020 (semver Tauri/Cargo 1.20.0). Stesso server/account Android/iOS.
 Internet obbligatorio.
 
 ## Pubblicazione nel repo

@@ -1,6 +1,6 @@
 [package]
 name = "spiral-pc"
-version = "1.18.0"
+version = "1.20.0"
 description = "Spiral per PC Windows/Linux/macOS (Tauri 2)"
 authors = ["Spiralstartup"]
 edition = "2021"

@@ -19,5 +19,9 @@
     <p>Se vedi questa pagina, la connessione al server Spiral non è riuscita.</p>
     <a href="https://spiral-ccq.pages.dev/">Riprova</a>
   </div>
+<script>
+async function riprova(){try{await fetch('https://spiral-ccq.pages.dev/api/health',{mode:'no-cors',cache:'no-store'});location.href='https://spiral-ccq.pages.dev/';}catch(e){setTimeout(riprova,5000);}}
+addEventListener('online',riprova); setTimeout(riprova,5000);
+</script>
 </body>
 </html>

@@ -13,5 +13,5 @@
     "icon": "tauri icon src-tauri/icons/icon.png",
     "tauri": "tauri"
   },
-  "version": "1.18.0"
+  "version": "1.20.0"
 }

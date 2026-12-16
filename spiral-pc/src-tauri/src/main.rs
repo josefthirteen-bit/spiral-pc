@@ -18,14 +18,15 @@ const HOME: &str = "https://spiral-ccq.pages.dev/";
 const HOST: &str = "spiral-ccq.pages.dev";
 const MANIFEST: &str = "https://spiral-ccq.pages.dev/downloads/downloads.json";
 const DOWNLOADS: &str = "https://spiral-ccq.pages.dev/downloads/";
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = env!("CARGO_PKG_VERSION"); // semver Tauri 1.20.0
+const VERSION_LABEL: &str = "1.0020"; // versione Spiral mostrata agli utenti
 
 // Bridge minimo + overlay offline, iniettato solo nelle pagine (controllo host in JS).
 const INIT_JS: &str = r#"
 (function(){
   if (location.hostname !== 'spiral-ccq.pages.dev') return;
   window.SpiralNative = window.SpiralNative || {
-    platform: 'pc', version: '1.0018',
+    platform: 'pc', version: '1.0020',
     share: function(text,url){ if (navigator.share) navigator.share({title:'Spiral',text:text,url:url}).catch(function(){}); },
     notify: function(){}, requestNotifications: function(){},
     requestLocation: function(){}, haptic: function(){}, setBadge: function(){},
@@ -53,6 +54,9 @@ const INIT_JS: &str = r#"
 fn resolve_deep_link(raw: &str) -> Option<String> {
     if let Some(rest) = raw.strip_prefix("spiral://") {
         let rest = rest.trim_start_matches('/');
+        if rest.is_empty() { return Some(HOME.to_string()); }
+        if rest.contains('\\') || rest.chars().any(|c| c.is_control() || c.is_whitespace())
+            || rest.split('/').any(|seg| seg == ".." || seg == ".") { return None; }
         return Some(format!("https://{HOST}/{rest}"));
     }
     if raw.starts_with(&format!("https://{HOST}/")) || raw == format!("https://{HOST}") {
@@ -115,22 +119,22 @@ fn check_updates(app: AppHandle, manual: bool) {
             return;
         };
         let piattaforme = &json["piattaforme"];
-        let latest = if cfg!(target_os = "windows") {
-            piattaforme["windows"]["installer"]["versione"].as_str()
-        } else if cfg!(target_os = "macos") {
-            piattaforme["macos"]["versione"].as_str()
-        } else {
-            piattaforme["linux"]["versione"].as_str()
-        };
+        // Manifest live: piattaforme.pc.versione (fallback android.versione).
+        // Vecchi campi windows/macos/linux restano supportati se aggiunti.
+        let latest = piattaforme["pc"]["versione"].as_str()
+            .or_else(|| if cfg!(target_os = "windows") { piattaforme["windows"]["installer"]["versione"].as_str() }
+                else if cfg!(target_os = "macos") { piattaforme["macos"]["versione"].as_str() }
+                else { piattaforme["linux"]["versione"].as_str() })
+            .or_else(|| piattaforme["android"]["versione"].as_str());
         match latest {
-            Some(v) if version_newer(v, VERSION) => {
+            Some(v) if version_newer(v, VERSION_LABEL) => {
                 notify(
                     &app,
                     &format!("Spiral {v} disponibile"),
                     "Apri il menu Spiral > Scarica aggiornamento.",
                 );
             }
-            _ if manual => notify(&app, "Spiral", &format!("Sei gia' aggiornato (versione {VERSION}).")),
+            _ if manual => notify(&app, "Spiral", &format!("Sei gia' aggiornato (versione {VERSION_LABEL}).")),
             _ => {}
         }
     });
@@ -220,6 +224,8 @@ fn main() {
         )
         .setup(|app| {
             let handle = app.handle().clone();
+            // Permesso notifiche sistema (macOS lo richiede; Windows/Linux no-op se gia' concesso).
+            let _ = app.notification().request_permission();
 
             // Registra schema spiral:// dove il sistema lo permette (Windows/Linux runtime).
             #[cfg(any(windows, target_os = "linux"))]
@@ -236,6 +242,9 @@ fn main() {
             });
 
             // Scorciatoia globale Ctrl/Cmd+Shift+S: porta Spiral in primo piano.
+            #[cfg(target_os = "macos")]
+            let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyS);
+            #[cfg(not(target_os = "macos"))]
             let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyS);
             let _ = app.global_shortcut().register(shortcut);
 
@@ -265,15 +274,21 @@ fn main() {
             let _tray = tray.build(app)?;
 
             let download_handle = handle.clone();
-            let window = WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::External(HOME.parse().expect("URL Spiral valido")),
-            )
+            // Avvio offline: pagina locale con retry automatico, non schermata bianca/errore webview.
+            let online = ureq::get(HOME)
+                .timeout(std::time::Duration::from_secs(3))
+                .call().is_ok();
+            let start_url = if online {
+                WebviewUrl::External(HOME.parse().expect("URL Spiral valido"))
+            } else {
+                WebviewUrl::App("index.html".into())
+            };
+            let window = WebviewWindowBuilder::new(app, "main", start_url)
+            .center()
             .title("Spiral")
             .inner_size(1280.0, 800.0)
             .min_inner_size(380.0, 600.0)
-            .user_agent(&format!("Spiral-PC/{VERSION}"))
+            .user_agent(&format!("Spiral-PC/{VERSION_LABEL}"))
             .initialization_script(INIT_JS)
             .on_navigation(|url| {
                 // https/http dentro l'app (login, pagamenti, musica); schemi esterni al sistema.
@@ -284,12 +299,17 @@ fn main() {
                 match event {
                     DownloadEvent::Requested { url, destination } => {
                         if let Ok(dir) = download_handle.path().download_dir() {
-                            let name = url
+                            let raw_name = url
                                 .path_segments()
                                 .and_then(|mut s| s.next_back())
                                 .filter(|s| !s.is_empty())
-                                .unwrap_or("spiral-file")
-                                .to_string();
+                                .unwrap_or("spiral-file");
+                            // Mai separatori/traversal dal nome remoto: solo basename sicuro.
+                            let name: String = raw_name.chars()
+                                .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' })
+                                .collect();
+                            let name = name.trim_matches(|c| c == '.' || c == ' ').to_string();
+                            let name = if name.is_empty() { "spiral-file".to_string() } else { name };
                             let mut dest = dir.join(&name);
                             let mut n = 1;
                             while dest.exists() {
